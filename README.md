@@ -2,7 +2,7 @@
 
 Lokalna detekcja produktów na zdjęciach regałów. Projekt korzysta z Pythona 3.11 i środowiska `.venv`. Uruchamiaj polecenia z katalogu projektu. Skrypt `run.sh` instaluje wymagane zależności przy pierwszym uruchomieniu lub po zmianie `requirements.txt`. Do pracy offline przygotuj wcześniej zależności i wagi.
 
-W natywnym PowerShellu uruchamiaj pliki `.py` przez interpreter projektu. Zobacz [polecenia dla Windows z NVIDIA](#windows-z-powershellem-i-nvidia). `bash run.sh` wymaga powłoki Bash, np. w WSL.
+W natywnym PowerShellu możesz uruchamiać pliki `.py` przez interpreter projektu albo użyć `.\run.ps1`, który ma ten sam wybór skrótów co `run.sh`. Zobacz [polecenia dla Windows z NVIDIA](#windows-z-powershellem-i-nvidia). `bash run.sh` wymaga powłoki Bash, np. w WSL.
 
 ## Urządzenie
 
@@ -61,6 +61,19 @@ ShelfSet działa na CPU i wymaga pliku `models/shelf_android.tflite`. W PowerShe
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install ai-edge-litert
+```
+
+Loader ShelfSet na macOS może użyć biblioteki C z `tflite_flutter`, a na Windows i Linuxie korzysta z `ai-edge-litert`. Możesz też wskazać własną bibliotekę natywną przez `TFLITE_C_LIB`, np.
+
+```powershell
+$env:TFLITE_C_LIB = "C:\ścieżka\tensorflowlite_c.dll"
+```
+
+Przykłady z wrapperem PowerShell:
+
+```powershell
+.\run.ps1 --panel
+.\run.ps1 --train training_general --engine rtdetr18 --device cuda --offline
 ```
 
 ## Przeglądanie i usuwanie zdjęć

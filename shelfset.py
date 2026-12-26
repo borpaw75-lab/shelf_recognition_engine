@@ -1,9 +1,11 @@
 """ShelfSet YOLO26s, mobilny eksport TFLite [1,300,6]."""
 from contextlib import closing, contextmanager
+from ctypes.util import find_library
 from pathlib import Path
 import ctypes as c
 import math
 import os
+import sys
 
 SIDE = 1280
 ROOT = Path(__file__).resolve().parent
@@ -38,7 +40,7 @@ def decode(rows, width, height, threshold):
 
 
 class Lite:
-    """Minimalne wiązanie z C API zainstalowanego tflite_flutter na macOS."""
+    """Minimalne wiązanie z natywnym C API TensorFlow Lite."""
     def __init__(self, path, library):
         self.lib = c.CDLL(str(library))
         p, i = c.c_void_p, c.c_int
@@ -98,6 +100,21 @@ class Lite:
         return result
 
 
+def _tflite_library():
+    """Znajdź opcjonalną bibliotekę C; na Windows/Linux preferuj ai-edge-litert."""
+    configured = os.environ.get("TFLITE_C_LIB")
+    if configured:
+        path = Path(configured)
+        if path.is_file():
+            return path
+    if sys.platform == "darwin":
+        path = (Path.home() / ".pub-cache/hosted/pub.dev/tflite_flutter-0.12.1/"
+                "macos/libtensorflowlite_c-mac.dylib")
+        if path.is_file():
+            return path
+    return find_library("tensorflowlite_c")
+
+
 def truncated(coords, region, size):
     # Pomijaj ucięte części opakowania przy wewnętrznych brzegach fragmentu.
     x, y, r, b = coords
@@ -114,28 +131,35 @@ def shelf_predictor(model):
     path = Path(model)
     if not path.is_file():
         raise FileNotFoundError(f"Brak {path}. Podaj --model /ścieżka/shelf_android.tflite")
-    library = Path.home()/".pub-cache/hosted/pub.dev/tflite_flutter-0.12.1/macos/libtensorflowlite_c-mac.dylib"
-    library = Path(os.environ.get("TFLITE_C_LIB",library))
-    if library.is_file():
-        with closing(Lite(path, library)) as predict:
-            yield predict
-    else:
+    library = _tflite_library()
+    if library:
         try:
-            from ai_edge_litert.interpreter import Interpreter
-        except ImportError:
-            raise RuntimeError("Zainstaluj .venv/bin/python -m pip install ai-edge-litert") from None
-        net = Interpreter(model_path=str(path))
-        net.allocate_tensors()
-        inp, = net.get_input_details()
-        out, = net.get_output_details()
-        if any(tuple(t["shape"])!=s or t["dtype"]!=np.float32 for t,s in
-               [(inp,(1,SIDE,SIDE,3)),(out,(1,300,6))]):
-            raise ValueError("Nieobsługiwany format ShelfSet")
-        def predict(data):
-            net.set_tensor(inp["index"],data)
-            net.invoke()
-            return net.get_tensor(out["index"])[0]
-        yield predict
+            native = Lite(path, library)
+        except (OSError, AttributeError):
+            native = None
+        if native:
+            with closing(native) as predict:
+                yield predict
+            return
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+    except ImportError:
+        raise RuntimeError(
+            f"Brak biblioteki TensorFlow Lite. Ustaw TFLITE_C_LIB albo wykonaj "
+            f"{sys.executable} -m pip install ai-edge-litert"
+        ) from None
+    net = Interpreter(model_path=str(path))
+    net.allocate_tensors()
+    inp, = net.get_input_details()
+    out, = net.get_output_details()
+    if any(tuple(t["shape"])!=s or t["dtype"]!=np.float32 for t,s in
+           [(inp,(1,SIDE,SIDE,3)),(out,(1,300,6))]):
+        raise ValueError("Nieobsługiwany format ShelfSet")
+    def predict(data):
+        net.set_tensor(inp["index"],data)
+        net.invoke()
+        return net.get_tensor(out["index"])[0]
+    yield predict
 
 
 def detect_shelf(image, args, regions, project, predict=None):
