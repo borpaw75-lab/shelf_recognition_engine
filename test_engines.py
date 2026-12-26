@@ -38,7 +38,7 @@ class TestEngines(unittest.TestCase):
                 (folder / "config.json").touch()
                 detect.main()
                 args = run.call_args.args[0]
-                self.assertEqual((args.model, args.threshold), (str(folder), .15))
+                self.assertEqual((args.model, args.threshold), (str(folder), .25))
 
     def test_separate_promotion_and_backups(self):
         def write_model(folder, value):

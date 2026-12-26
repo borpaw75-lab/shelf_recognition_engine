@@ -133,7 +133,7 @@ Przy tych samych zdjęciach domyślne ziarno 42 daje tę samą numerację. Aby u
 | [RT-DETR-R18](https://huggingface.co/PekingU/rtdetr_r18vd) | `rtdetr18` | `models/rtdetr18/` | `results/rtdetr18/` |
 | ShelfSet | `shelfset` | Generuje adnotacje | `results/shelfset/` |
 
-RT-DETR-R18 korzysta z obrazów i adnotacji COCO w `training/`. Wagi bazowe są pobierane do lokalnej pamięci podręcznej Hugging Face. Na nowym komputerze przy pierwszym uruchomieniu pomiń `--offline`. Dopóki katalog modelu jest pusty, detekcja używa bazowych klas COCO z progiem 0,35. Po treningu wykrywa klasę `product` z domyślnym progiem 0,15.
+RT-DETR-R18 korzysta z obrazów i adnotacji COCO w `training/`. Wagi bazowe są pobierane do lokalnej pamięci podręcznej Hugging Face. Na nowym komputerze przy pierwszym uruchomieniu pomiń `--offline`. Dopóki katalog modelu jest pusty, detekcja używa bazowych klas COCO z progiem 0,35. Po treningu wykrywa klasę `product` z domyślnym progiem 0,25.
 
 ## Detekcja
 
@@ -161,7 +161,7 @@ bash run.sh --batch --engine rtdetr18 --offline
 .\.venv\Scripts\python.exe detect.py --batch --engine rtdetr18 --device cuda --offline
 ```
 
-Program używa lokalnego modelu `models/rtdetr18/` (896 × 896 px, klasa `product`, próg 0,15). Jeśli trening zapisał kandydata w osobnym katalogu, dodaj `--model` ze ścieżką do tego katalogu. Opcja `--threshold 0.35` zmienia próg na jedno uruchomienie. Standardowo program nie dzieli zdjęć na fragmenty, nie ogranicza obszaru i nie stosuje dodatkowego NMS. Wyniki zapisuje w `results/rtdetr18/`.
+Program używa lokalnego modelu `models/rtdetr18/` (896 × 896 px, klasa `product`, próg 0,25). Jeśli trening zapisał kandydata w osobnym katalogu, dodaj `--model` ze ścieżką do tego katalogu. Opcja `--threshold 0.35` zmienia próg na jedno uruchomienie. Standardowo program nie dzieli zdjęć na fragmenty, nie ogranicza obszaru i nie stosuje dodatkowego NMS. Wyniki zapisuje w `results/rtdetr18/`.
 
 Samo `--batch` uruchamia ShelfSet z progiem 0,25 i zapisuje wyniki w `results/shelfset/`. Przy pojedynczym zdjęciu domyślnym silnikiem jest RT-DETR-R18. Bez ścieżki do zdjęcia program wybiera `~/Downloads/shelf_1.jpeg`.
 
@@ -269,7 +269,7 @@ Podgląd uruchamia najnowszy eksport ONNX lokalnie przez ONNX Runtime na CPU. Lo
 
 Opcja `--model` wybiera katalog konkretnego eksportu, `--dataset` wskazuje inny zbiór z `test.json`, a `--seed 42` pozwala powtórzyć losowanie.
 
-Przy wyborze najlepszej epoki i porównaniu modeli program liczy F1 przy progu 0,15 i IoU co najmniej 0,50. Po dwóch kolejnych epokach bez poprawy kończy trening. Zapisuje najlepsze wagi, konfigurację, procesor i `training.json` z polem `val_threshold`. Walidacja mierzy zgodność z propozycjami ShelfSet. Do oceny używaj osobnych zdjęć z ręcznymi oznaczeniami.
+Przy wyborze najlepszej epoki i porównaniu modeli program liczy F1 przy progu 0,25 i IoU co najmniej 0,50. Po dwóch kolejnych epokach bez poprawy kończy trening. Zapisuje najlepsze wagi, konfigurację, procesor i `training.json` z polem `val_threshold`. Walidacja mierzy zgodność z propozycjami ShelfSet. Do oceny używaj osobnych zdjęć z ręcznymi oznaczeniami.
 
 Domyślnie program trenuje w katalogu tymczasowym. Następnie wczytuje najlepszą epokę i model główny tego samego silnika, porównuje ich F1 na tych samych zdjęciach walidacyjnych i wypisuje decyzję w terminalu. Tylko przy wyższym F1 zastępuje główny model. W `models/backups/` zostawia po jednej kopii poprzedniego modelu dla każdego silnika. Każda kopia ma prefiks odpowiadający nazwie silnika. Starsze kopie usuwa dopiero po udanej podmianie. Katalogi z dodatkowymi plikami pozostają bez zmian.
 

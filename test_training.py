@@ -252,11 +252,11 @@ class TestTraining(unittest.TestCase):
         args = run.call_args.args[0]
         self.assertEqual(args.device, "auto")
         self.assertEqual(args.model, str(self.root))
-        self.assertEqual((args.threshold, args.tile, args.nms, args.roi), (.15, 0, False, None))
+        self.assertEqual((args.threshold, args.tile, args.nms, args.roi), (.25, 0, False, None))
         with patch("sys.argv", argv + ["--model", "custom"]):
             detect.main()
         self.assertEqual(run.call_args.args[0].model, "custom")
-        self.assertEqual(run.call_args.args[0].threshold, .15)
+        self.assertEqual(run.call_args.args[0].threshold, .25)
         with patch("sys.argv", argv + ["--model", "custom", "--threshold", "0.35"]):
             detect.main()
         self.assertEqual(run.call_args.args[0].threshold, .35)
@@ -269,7 +269,7 @@ class TestTraining(unittest.TestCase):
         from unittest.mock import Mock
         items = [(self.photos / "a.jpg", {"annotations": [{"bbox": [1, 2, 3, 4]}]})]
         train.validate(Mock(), Mock(), items)
-        self.assertEqual(predict.call_args.args[1].threshold, .15)
+        self.assertEqual(predict.call_args.args[1].threshold, .25)
 
     @patch("torch.cuda.is_available")
     @patch("torch.backends.mps.is_available")
@@ -400,7 +400,7 @@ class TestTraining(unittest.TestCase):
         self.assertIn("[BEZ ZMIAN] Opcja --no-promote", log.getvalue())
         report = json.loads((args.out / "training.json").read_text())
         self.assertEqual(report["device"], "cpu")
-        self.assertEqual(report["val_threshold"], .15)
+        self.assertEqual(report["val_threshold"], .25)
         self.assertEqual((report["best_epoch"], report["epochs"]), (2, 4))
         self.assertTrue(report["early_stopped"])
         self.assertEqual(report["best_f1"], .7)

@@ -12,7 +12,7 @@ from prepare_source import PHOTO_EXTENSIONS, source_records
 DEFAULT = "PekingU/rtdetr_r18vd"
 BASE_MODELS = {"rtdetr18": DEFAULT}
 PRODUCT_MODEL = Path(__file__).resolve().parent / "models" / "rtdetr18"
-PRODUCT_THRESHOLD = 0.15
+PRODUCT_THRESHOLD = 0.25
 
 
 def product_folder(engine, model_root):
