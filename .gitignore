@@ -8,6 +8,7 @@ training/
 /dataset/
 /training_dataset/
 /training_general/
+/shelf_datasets/
 models/
 /mobile/android/*/
 /mobile/ios/*/
