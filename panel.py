@@ -182,7 +182,7 @@ def panel_running(port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, prog="bash run.sh --panel")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-open", action="store_true", help="Nie otwieraj przeglądarki automatycznie")
     args = parser.parse_args()

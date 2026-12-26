@@ -192,7 +192,7 @@ def convert(source, output=Path("training_dataset"), seed=42, refresh=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, prog="bash run.sh --yolo-to-coco")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", nargs="?", type=Path, default=Path("dataset"), help="Katalog YOLO, domyślnie dataset/")
     parser.add_argument("--out", type=Path, default=Path("training_dataset"), help="Katalog COCO, domyślnie training_dataset/")
     parser.add_argument("--seed", type=int, default=42, help="Ziarno losowego podziału, domyślnie 42")

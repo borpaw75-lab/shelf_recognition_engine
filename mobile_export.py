@@ -124,7 +124,7 @@ def export_mobile(engine="rtdetr18", model=None, out=Path("mobile"), platform="a
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, prog="bash run.sh --mobile-export")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", choices=ENGINES, default="rtdetr18")
     parser.add_argument("--model", type=Path, help="Katalog modelu po treningu")
     parser.add_argument("--out", type=Path, default=Path("mobile"), help="Katalog eksportów")

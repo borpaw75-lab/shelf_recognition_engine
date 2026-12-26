@@ -57,12 +57,19 @@ class TestPanel(unittest.TestCase):
         image.save(self.photo, exif=exif)
         self.key = self.gallery.listing()["photos"][0]["id"]
 
+    def make_symlink(self, link, target, *, directory=False):
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows nie zezwala na tworzenie dowiązań symbolicznych.")
+            raise
+
     def test_only_direct_photos_and_exif(self):
         (self.folder / "notes.txt").touch()
         (self.folder / ".hidden.jpg").touch()
         (self.folder / "sub").mkdir()
         (self.folder / "sub/photo.png").touch()
-        (self.folder / "link.jpg").symlink_to(self.photo)
         self.assertEqual(len(self.gallery.listing()["photos"]), 1)
         mime, data = self.gallery.picture(self.key, False)
         self.assertEqual(mime, "image/jpeg")
@@ -70,6 +77,9 @@ class TestPanel(unittest.TestCase):
         _, thumb = self.gallery.picture(self.key, True)
         with Image.open(BytesIO(thumb)) as image:
             self.assertEqual(image.size, (180, 240))
+        with self.subTest(symlink="photo"):
+            self.make_symlink(self.folder / "link.jpg", self.photo)
+            self.assertEqual(len(self.gallery.listing()["photos"]), 1)
 
     def test_move_restore_after_restart_and_stale_request(self):
         original = self.photo.read_bytes()
@@ -99,9 +109,10 @@ class TestPanel(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.gallery.move(self.key, False)
         self.assertTrue(self.photo.exists())
-        self.gallery.trash.symlink_to(self.root, target_is_directory=True)
-        with self.assertRaises(ValueError):
-            self.gallery.listing()
+        with self.subTest(symlink="trash"):
+            self.make_symlink(self.gallery.trash, self.root, directory=True)
+            with self.assertRaises(ValueError):
+                self.gallery.listing()
 
     def test_post_requires_local_origin(self):
         handler = object.__new__(PanelHandler)

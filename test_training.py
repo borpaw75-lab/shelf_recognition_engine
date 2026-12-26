@@ -228,13 +228,21 @@ class TestTraining(unittest.TestCase):
         custom = self.root / "rtdetr18_20261224_130000_000000"
         custom.mkdir()
         (custom / "notes.txt").write_text("ważne")
-        link = self.root / "rtdetr18_20261223_110000_000000"
-        link.symlink_to(custom, target_is_directory=True)
         with redirect_stdout(io.StringIO()):
             train.prune_backups(keep)
         self.assertTrue(keep.exists())
-        self.assertTrue(link.is_symlink())
         self.assertEqual((custom / "notes.txt").read_text(), "ważne")
+        with self.subTest(symlink="backup"):
+            link = self.root / "rtdetr18_20261223_110000_000000"
+            try:
+                link.symlink_to(custom, target_is_directory=True)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("Windows nie zezwala na tworzenie dowiązań symbolicznych.")
+                raise
+            with redirect_stdout(io.StringIO()):
+                train.prune_backups(keep)
+            self.assertTrue(link.is_symlink())
 
     @patch("detect.process_batch", return_value=0)
     def test_local_rtdetr18_model(self, run):

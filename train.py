@@ -1,15 +1,17 @@
 """Dotrenowanie RT-DETR na zbiorze utworzonym przez ShelfSet."""
 import argparse
-import fcntl
+import errno
 import json
 import math
 import os
 import random
 import re
 import shutil
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import sleep
 
 from PIL import Image
 
@@ -197,6 +199,33 @@ def prune_backups(keep, engine="rtdetr18"):
         shutil.rmtree(path)
 
 
+@contextmanager
+def promotion_lock(path):
+    with path.open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+
+            lock.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                except OSError as exc:
+                    if exc.errno != errno.EACCES:
+                        raise
+                    sleep(0.1)
+                else:
+                    break
+            try:
+                yield
+            finally:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+
 def promote_best(candidate, device, val, engine="rtdetr18"):
     if not val:
         print("[BEZ ZMIAN] Brak walidacji. Nie porównano modeli ani nie nadpisano modelu głównego.")
@@ -204,8 +233,7 @@ def promote_best(candidate, device, val, engine="rtdetr18"):
     current = product_folder(engine, PRODUCT_MODEL)
     current.parent.mkdir(parents=True, exist_ok=True)
     # Drugi równoległy trening musi porównać się z aktualnym zwycięzcą.
-    with (current.parent / ".promotion.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with promotion_lock(current.parent / ".promotion.lock"):
         if current.is_symlink() or (current.exists() and not current.is_dir()):
             raise ValueError(f"Nie można bezpiecznie zastąpić {current}.")
         # Wczytaj zapisaną najlepszą epokę, a nie ostatni stan w pamięci.
@@ -346,7 +374,7 @@ def train(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, prog="bash run.sh --train")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path, help="Katalog z train.json i images/")
     parser.add_argument("--out", type=Path, help="Zachowaj też kandydata w nowym katalogu (domyślnie tymczasowy)")
     parser.add_argument("--no-promote", dest="promote", action="store_false",

@@ -91,7 +91,7 @@ def prepare_source(seed=42, *, all_input=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, prog="bash run.sh --prepare-source")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=42, help="Ziarno losowania kolejności (domyślnie 42)")
     parser.add_argument("--all-input", action="store_true", help="Zastąp stały podział zdjęciami z całego input/")
     args = parser.parse_args()
