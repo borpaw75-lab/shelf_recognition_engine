@@ -1,0 +1,191 @@
+# Shelf Recognition Engine
+
+Lokalna detekcja produktów na zdjęciach regałów. Projekt korzysta z Pythona 3.11 i środowiska `.venv`. Uruchamiaj polecenia z katalogu projektu. Skrypt `run.sh` instaluje wymagane zależności przy pierwszym uruchomieniu lub po zmianie `requirements.txt`. Do pracy offline przygotuj wcześniej zależności i wagi.
+
+## Urządzenie
+
+Dla RT-DETR `--device auto` jest domyślne podczas detekcji, treningu i walidacji. Sprawdza kolejno CUDA, MPS i CPU. Opcje `--device cuda` i `--device mps` wymagają dostępności wskazanego GPU. `--device cpu` wymusza procesor. Wybrane urządzenie widać w konsoli oraz w polu `device` raportu JSON i `training.json`.
+
+Podczas treningu na MPS skrypt przed importem PyTorch domyślnie ustawia `PYTORCH_ENABLE_MPS_FALLBACK=1`. W wersji 2.7.1 ostrzeżenie o `grid_sampler_2d_backward` oznacza wykonanie tej operacji na CPU. ShelfSet działa przez TensorFlow Lite na CPU.
+
+### Trening RT-DETR-R18 na NVIDIA
+
+Użyj Linuksa lub terminala dystrybucji WSL 2 na Windows. Na komputerze docelowym zainstaluj sterownik NVIDIA z obsługą CUDA i przygotuj Python 3.11. Sprawdź widoczność karty poleceniem `nvidia-smi`. [Konfiguracja CUDA w WSL 2](https://learn.microsoft.com/en-us/windows/ai/directml/gpu-cuda-in-wsl)
+
+Skopiuj projekt i katalog `training_dataset/`. W katalogu projektu utwórz lokalne środowisko `.venv` i zainstaluj PyTorch z CUDA. Poniższe polecenia używają oficjalnego pakietu CUDA 12.6 dla PyTorch 2.7.1, odpowiedniego dla RTX 3060 ze zgodnym sterownikiem. [Pakiety PyTorch 2.7.1](https://pytorch.org/get-started/previous-versions/#v271)
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu126
+.venv/bin/python -c 'import torch; print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CUDA niedostępna")'
+```
+
+Jeśli polecenie wypisze nazwę karty, uruchom trening. `run.sh` doinstaluje pozostałe zależności, a przy pierwszym uruchomieniu trening pobierze wagi bazowe. Gdy wagi są już w lokalnej pamięci podręcznej, możesz dodać `--offline`.
+
+```bash
+bash run.sh --train training_dataset --engine rtdetr18 --device cuda --epochs 20 --patience 5
+```
+
+W konsoli pojawi się `rtdetr18 · urządzenie cuda`. Wagi modelu zapisane w formacie `.safetensors` można przenieść między komputerem z NVIDIA i Makiem.
+
+## Przeglądanie i usuwanie zdjęć
+
+```bash
+bash run.sh --panel
+```
+
+Panel otworzy się w przeglądarce pod adresem [127.0.0.1:8765](http://127.0.0.1:8765/). Działa lokalnie i wyświetla zdjęcia bezpośrednio z `input/`. Ponowne wywołanie tej samej komendy otworzy działający panel. Serwer zatrzymasz przez Ctrl+C w terminalu, w którym został uruchomiony. Opcja `--no-open` wyłącza automatyczne otwieranie przeglądarki. Jeśli port zajmuje inny program, polecenie `bash run.sh --panel --port 0` wybierze wolny port i wypisze adres.
+
+- Przechodź między zdjęciami strzałkami ← i →, kółkiem myszy lub klikając miniatury. Kliknij zdjęcie lub naciśnij spację, aby je powiększyć lub dopasować do okna.
+- Przycisk **Usuń** oraz klawisze Delete i Backspace przenoszą bieżące zdjęcie do lokalnego kosza `input/.kosz/`. **Cofnij** przywraca ostatnie zdjęcie. W zakładce **Kosz** możesz też przywrócić starsze zdjęcia, również po restarcie panelu.
+- Po dodaniu zdjęć w Finderze kliknij ikonę odświeżania. Po zakończeniu selekcji ponownie przygotuj `source/` i odśwież zbiór treningowy, jeśli chcesz uwzględnić zmiany w następnym treningu. Panel nie zmienia wcześniejszych kopii i adnotacji.
+
+## Stały podział 600 / 100 / 100
+
+Obecna selekcja obejmuje 800 zdjęć w `source/`. Podział jest zapisany w polu `split` każdego pliku w `source/.source.json`. Katalog `training/images/` zawiera obrazy PNG dla wszystkich trzech części.
+
+| Zastosowanie | Zdjęcia | Adnotacje ShelfSet |
+|---|---:|---|
+| Uczenie | 600 | `training/train.json` |
+| Walidacja i porównywanie modeli | 100 | `training/val.json` |
+| Oddzielny test | 100 | `training/test.json` |
+
+Do rozpoczęcia treningu wystarczy `bash run.sh --train training --offline --device auto`. Program nie używa zdjęć ani ramek testowych podczas uczenia i wyboru modelu. Pliki testowe mają automatyczne adnotacje ShelfSet. Przed oceną jakości detekcji warto je sprawdzić ręcznie. Zwykła detekcja `--batch` obejmuje wszystkie 800 plików.
+
+W `results/selekcja_800/podzial.csv` znajduje się lista wybranych zdjęć. W `odrzucone.csv` zapisano przyczyny odrzucenia i położenie plików. W `results/selekcja_800/archiwum/` są poprzednie wersje `source/` i `training/` oraz oryginały, które miały już identyczną kopię w koszu panelu.
+
+**Przy stałym podziale** zwykłe `--prepare-source` chroni wybraną listę przed zastąpieniem całą zawartością `input/`. Zmiany w panelu nie zmieniają tej listy. Odświeżenie adnotacji przez `--dataset training --refresh` z domyślnego `source/` zachowuje podział. Jeśli brakuje detekcji choćby dla jednego z wybranych zdjęć, poprzedni zbiór pozostaje na miejscu.
+
+## Przygotowanie zdjęć bez stałego podziału
+
+Opcja `bash run.sh --prepare-source --all-input` zastępuje bieżącą selekcję wszystkimi zdjęciami z `input/`. Używaj jej tylko przy świadomej rezygnacji ze stałego podziału. Po ponownym eksporcie takiej partii wcześniejsze zdjęcia testowe mogą trafić do treningu.
+
+Umieść oryginały w `input/`. Po każdej zmianie zawartości tego katalogu wykonaj
+
+```bash
+bash run.sh --prepare-source
+```
+
+Program losowo miesza wszystkie obsługiwane zdjęcia i kopiuje je bez zmiany zawartości do `source/`. Nadaje im kolejne nazwy, np. `img00001.jpeg`, `img00002.jpeg`. Zachowuje format plików i oryginały w `input/`. Mapa `source/.source.json` łączy nowe nazwy z oryginałami.
+
+Przy tych samych zdjęciach domyślne ziarno 42 daje tę samą numerację. Inną kolejność uzyskasz przez `bash run.sh --prepare-source --seed 123`. Zmiana zestawu zdjęć lub ziarna może zmienić przypisanie numerów. Po przygotowaniu nowej partii odśwież zbiór treningowy. Do porównań obu modeli użyj tej samej wersji `source/` i osobnych katalogów wynikowych. Kolejne przygotowanie zastępuje poprzednie kopie, a w razie wykrycia dodatkowych lub zmienionych plików w `source/` program przerywa operację.
+
+## Wybór detektora
+
+| Model | `--engine` | Model po treningu | Wyniki detekcji |
+|---|---|---|---|
+| [RT-DETR-R18](https://huggingface.co/PekingU/rtdetr_r18vd) | `rtdetr18` | `models/rtdetr18/` | `results/rtdetr18/` |
+| ShelfSet | `shelfset` | Generuje adnotacje | `results/shelfset/` |
+
+RT-DETR-R18 korzysta z obrazów i adnotacji COCO w `training/`. Wagi bazowe są pobierane do lokalnej pamięci podręcznej Hugging Face. Na nowym komputerze przy pierwszym uruchomieniu pomiń `--offline`. Dopóki katalog modelu jest pusty, detekcja używa bazowych klas COCO z progiem 0,35. Po treningu wykrywa klasę `product` z domyślnym progiem 0,15.
+
+## Detekcja
+
+Porównanie po treningu na tych samych 100 zdjęciach walidacyjnych
+
+```bash
+bash run.sh --batch --engine rtdetr18 --split val --offline
+bash run.sh --batch --engine shelfset --split val --offline
+```
+
+`--split val` wybiera walidację, `--split test` wydzielony test, `--split train` zdjęcia treningowe, a `--split all` cały katalog. Każda opcja zapisuje wyniki w odpowiednim podkatalogu, np. `results/rtdetr18/val/`. Podział jest odczytywany z `source/.source.json`. Opcja `--out` wskazuje dokładny katalog wynikowy. Bez `--split` zachowane jest dotychczasowe działanie i układ wyników.
+
+Domyślnie wszystkie silniki w trybie `--batch` czytają z `source/`. Aby uruchomić wybrany model RT-DETR na całych zdjęciach, wykonaj
+
+```bash
+bash run.sh --batch --engine rtdetr18 --offline
+```
+
+Program używa lokalnego modelu `models/rtdetr18/` (896 × 896 px, klasa `product`, próg 0,15). Opcja `--threshold 0.35` zmienia próg na jedno uruchomienie. Standardowo program nie dzieli zdjęć na fragmenty, nie ogranicza obszaru i nie stosuje dodatkowego NMS. Wyniki zapisuje w `results/rtdetr18/`.
+
+Samo `--batch` uruchamia ShelfSet z progiem 0,25 i zapisuje wyniki w `results/shelfset/`. Przy pojedynczym zdjęciu domyślnym silnikiem jest RT-DETR-R18. Bez ścieżki do zdjęcia program wybiera `~/Downloads/shelf_1.jpeg`.
+
+```bash
+bash run.sh --batch --engine shelfset --offline
+bash run.sh source/img00001.jpeg --offline
+bash run.sh source/img00001.jpeg --engine shelfset --offline
+```
+
+W trybie partii możesz wskazać katalog po `--batch`. Skrypt pomija podkatalogi i ukryte pliki. Obsługuje JPG, JPEG, JFIF, PNG, WebP, BMP, TIF, TIFF i AVIF. Po błędzie zdjęcia przetwarza kolejne, a na końcu zwraca kod 1.
+
+Każde zdjęcie otrzymuje podgląd JPG i raport JSON. W trybie partii nazwa zawiera oryginalne rozszerzenie. Raport zawiera klasę, ocenę detektora i `xyxy` w pikselach po korekcie EXIF. Ocena dotyczy klasy obiektu. Nie określa SKU ani stanu zapasów. Kolejne uruchomienie w tym samym katalogu nadpisuje wyniki o tych samych nazwach. Do porównań podawaj osobne `--out`.
+
+## Tworzenie i odświeżanie zbioru
+
+Po przygotowaniu `source/` uruchom ShelfSet
+
+```bash
+bash run.sh --batch --engine shelfset --offline --dataset training --refresh
+```
+
+ShelfSet zapisuje obrazy po korekcie EXIF bez ramek w `training/images/` i adnotacje COCO w `training/train.json`. Adnotacje zawierają ramkę [x, y, szerokość, wysokość], ocenę, źródło i `verified: false`. Kategoria `product` ma ID 1 w COCO i 0 w modelu. Eksport pomija zdjęcia bez detekcji. Jeśli potrzebujesz też podglądów JPG i raportów JSON, dodaj `--out results/shelfset`.
+
+Polecenie tworzy zbiór lub odbudowuje go z aktualnej zawartości `source/`. Nie musisz wcześniej usuwać plików. Z opcją `--refresh` możesz też zacząć od pustego katalogu `training/`. Program sam utworzy `train.json`, który później służy detektorom do powiązania zdjęć z ramkami produktów.
+
+Przy zastępowaniu istniejącego zbioru program sprawdza poprzedni `train.json`, żeby chronić ręcznie zweryfikowane adnotacje i dodatkowe pliki. Jeśli brakuje `train.json`, a w `images/` są zdjęcia, eksport zatrzyma się bez ich usuwania. Bez `--refresh` program odmawia zastąpienia istniejącego katalogu. Po błędzie przetwarzania lub braku ramek poprzedni zbiór pozostaje na miejscu.
+
+Eksport pomija zdjęcia wymienione w `training/reference.json` i w `reference.json` katalogu docelowego. Uwzględnia nazwy oryginałów dzięki mapie w `source/`. W `train.json` pole `original_name` wskazuje oryginał, a `source_name` wskazuje kopię. Odświeżanie zachowuje `reference.json` i `reference.jpg`. Zwykła detekcja obejmuje wszystkie zdjęcia.
+
+### Konwersja zbioru YOLO
+
+Zbiór YOLO z katalogami `images/`, `labels/` i plikiem `data.yaml` można przekonwertować do formatu używanego przez trening RT-DETR
+
+```bash
+bash run.sh --yolo-to-coco dataset
+```
+
+Procedura zapisuje wynik w `training_dataset/`. Tworzy tam `images/`, `train.json`, `val.json` i `test.json`. Podział jest losowy, powtarzalny dla `--seed 42` i obejmuje około 80% zdjęć treningowych, 10% walidacyjnych oraz 10% testowych. Obsługiwane są adnotacje YOLO z ramkami oraz wielokątami. Ramki wychodzące minimalnie poza zdjęcie są przycinane do jego granic. Projekt używa jednej klasy, dlatego `data.yaml` musi opisywać jedną klasę, która w COCO otrzymuje nazwę `product`.
+
+Przy ponownym generowaniu istniejący katalog trzeba jawnie zastąpić
+
+```bash
+bash run.sh --yolo-to-coco dataset --out training_dataset --refresh
+```
+
+## Ponowny trening
+
+Trening korzysta z `training/train.json` i przy stałym podziale z osobnego `training/val.json`. W każdej epoce program miesza kolejność zdjęć treningowych. Tylko dla zbiorów bez stałego podziału odkłada losowo około 20% zdjęć do walidacji. Losowanie zależy od zawartości plików PNG i stałego ziarna 42. Identyczne pliki PNG trafiają do tej samej części.
+
+```bash
+bash run.sh --train training --engine rtdetr18 --offline --device auto
+```
+
+Trening korzysta z bazowych wag RT-DETR-R18 COCO. Program przenosi wagi klasy `bottle` na `product`. Używa wejścia 896 × 896, optymalizatora AdamW, `--lr 0.00001`, maksymalnie 5 epok i `--patience 2`. Trenuje po jednym obrazie z zamrożonym backbone i statystykami BatchNorm. Opcja `--init-label` zmienia klasę początkową, a `--size` pozwala wybrać bok wejścia w wielokrotnościach 32 px.
+
+### Eksport mobilny
+
+Po treningu można utworzyć wersjonowane paczki ONNX dla Androida i iOS. Eksporter wymaga dodatkowych zależności instalowanych osobno
+
+```bash
+.venv/bin/python -m pip install -r requirements-mobile.txt
+bash run.sh --mobile-export --engine rtdetr18
+```
+
+Wyniki są zapisywane w `mobile/android/<engine>/<wersja>/` i `mobile/ios/<engine>/<wersja>/`. Każdy katalog zawiera `model.onnx`, konfigurację preprocessingu, `labels.json`, `metadata.json` oraz kopię `training.json`. Ten sam ONNX jest przenośny między Androidem i iOS. Obecna aplikacja Flutter używa `tflite_flutter`, więc przed użyciem RT-DETR w aplikacji trzeba dodać adapter ONNX Runtime Mobile.
+
+Przy wyborze najlepszej epoki i porównaniu modeli program liczy F1 przy progu 0,15 i IoU co najmniej 0,50. Po dwóch kolejnych epokach bez poprawy kończy trening. Zapisuje najlepsze wagi, konfigurację, procesor i `training.json` z polem `val_threshold`. Walidacja mierzy zgodność z propozycjami ShelfSet. Do oceny używaj osobnych zdjęć z ręcznymi oznaczeniami.
+
+Domyślnie program trenuje w katalogu tymczasowym. Następnie wczytuje najlepszą epokę i model główny tego samego silnika, porównuje ich F1 na tych samych zdjęciach walidacyjnych i wypisuje decyzję w terminalu. Tylko przy wyższym F1 zastępuje główny model. W `models/backups/` zostawia po jednej kopii poprzedniego modelu dla każdego silnika. Każda kopia ma prefiks odpowiadający nazwie silnika. Starsze kopie usuwa dopiero po udanej podmianie. Katalogi z dodatkowymi plikami pozostają bez zmian.
+
+Przy remisie i gorszym wyniku model główny i kopia pozostają bez zmian. Katalog tymczasowy jest usuwany po zakończeniu treningu. Jeśli modelu głównego jeszcze nie ma, pierwszy kandydat z walidacją zostaje modelem głównym.
+
+Opcjonalne `--out` zachowuje kandydata w nowym katalogu poza katalogami obu modeli głównych i `models/backups/`, niezależnie od wyniku porównania. Aby zapisać osobny eksperyment bez podmiany modelu głównego, użyj obu opcji
+
+```bash
+bash run.sh --train training --offline --device auto --no-promote --out models/eksperyment
+bash run.sh --batch --engine rtdetr18 --model models/eksperyment --offline --out results/eksperyment
+```
+
+Model trenowany na dawnym zbiorze `training_new` korzystał również ze zdjęć z Kłodzka. Nie stanowią one dla niego niezależnego testu. Archiwum `results/training_new.json` zawiera adnotacje z tego treningu. Pole `original_name` wskazuje oryginał w `input/`. Ścieżki `file_name` dotyczyły usuniętych kopii PNG.
+
+Lista plików walidacyjnych trafia do `training.json` jako `val_files`. Przy mniej niż dwóch różnych obrazach domyślny trening zatrzymuje się przed rozpoczęciem uczenia. Z jawnym `--out` program zapisuje wtedy ostatnią epokę bez walidacji i pozostawia model główny bez zmian. Dla zgodności ze starszymi poleceniami jawne podanie `--val-prefix` zastępuje losowanie wyborem po początku oryginalnej nazwy pliku.
+
+## Modele i parametry opcjonalne
+
+- `--model` ma pierwszeństwo. Wagi muszą pasować do wybranego `--engine`. Własny model wymaga formatu Hugging Face RTDetrForObjectDetection z konfiguracją, procesorem i wagami safetensors. Przy dotrenowaniu lokalnego modelu product program zachowuje jego klasyfikatory i rozdzielczość, a optymalizator tworzy od nowa.
+- `--threshold` zmienia próg detekcji. Opcja `--tile` włącza analizę nakładających się fragmentów i NMS przy IoU ponad 0,55. `--skip-cut` przy RT-DETR z fragmentami odrzuca ramki blisko wewnętrznych granic fragmentów. ShelfSet robi to automatycznie.
+- `--nms` i `--roi X1 Y1 X2 Y2` są opcjonalne przy detekcji bez eksportu zbioru. Obszar ROI zachowuje ramki ze środkiem w prostokącie w pikselach po korekcie EXIF.
+- [ShelfSet](https://github.com/ShelfSet/shelf-object-detector) wymaga `models/shelf_android.tflite` lub ścieżki w `--model`. Program szuka też wag w projekcie Flutter `~/services/shelf_recognition_app`. Obsługuje eksport RGB float32 1280 × 1280 z wynikiem [1,300,6]. Na tym Macu wykorzystuje bibliotekę TensorFlow Lite C z tflite_flutter 0.12.1. Możesz wskazać zaufaną bibliotekę przez `TFLITE_C_LIB` lub użyć ai-edge-litert.
+- Lokalne zbiory, modele i wyniki są pomijane przez Git. Zachowaj ich kopię przy przenoszeniu projektu. Przed wykorzystaniem komercyjnym zweryfikuj licencje kodu, wag, danych oraz prawa do użycia adnotacji.
+
+Testy uruchom poleceniem `.venv/bin/python -m unittest -v`.

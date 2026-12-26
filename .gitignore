@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+input/*
+!input/.gitkeep
+source/
+results/
+training/
+/dataset/
+/training_dataset/
+models/
+/mobile/android/*/
+/mobile/ios/*/
+.DS_Store
+*.safetensors
