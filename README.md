@@ -128,13 +128,13 @@ Eksport pomija zdjęcia wymienione w `training/reference.json` i w `reference.js
 
 ### Konwersja zbioru YOLO
 
-Zbiór YOLO z katalogami `images/`, `labels/` i plikiem `data.yaml` można przekonwertować do formatu używanego przez trening RT-DETR
+Zbiór YOLO z katalogami `images/` i `labels/` można przekonwertować do formatu używanego przez trening RT-DETR
 
 ```bash
 bash run.sh --yolo-to-coco dataset
 ```
 
-Procedura zapisuje wynik w `training_dataset/`. Tworzy tam `images/`, `train.json`, `val.json` i `test.json`. Podział jest losowy, powtarzalny dla `--seed 42` i obejmuje około 80% zdjęć treningowych, 10% walidacyjnych oraz 10% testowych. Obsługiwane są adnotacje YOLO z ramkami oraz wielokątami. Ramki wychodzące minimalnie poza zdjęcie są przycinane do jego granic. Projekt używa jednej klasy, dlatego `data.yaml` musi opisywać jedną klasę, która w COCO otrzymuje nazwę `product`.
+Procedura zapisuje wynik w `training_dataset/`. Tworzy tam `images/`, `train.json`, `val.json` i `test.json`. Jeśli zbiór zawiera `train.txt`, `val.txt` i `test.txt`, zachowuje ten stały podział; w przeciwnym razie losuje go powtarzalnie dla `--seed 42` (około 80/10/10). Obsługiwane są adnotacje YOLO z ramkami oraz wielokątami. Ramki wychodzące minimalnie poza zdjęcie są przycinane do jego granic. Bez `data.yaml` przyjmowana jest jedna klasa `product`; jeśli plik istnieje, musi opisywać jedną klasę.
 
 Przy ponownym generowaniu istniejący katalog trzeba jawnie zastąpić
 
